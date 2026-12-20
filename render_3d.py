@@ -18,7 +18,7 @@ from mathutils import Vector
 # Parse CLI args after `--`
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ap = argparse.ArgumentParser()
-ap.add_argument("--mode", choices=["preview", "thumb", "shot1", "shot2"], default="preview")
+ap.add_argument("--mode", choices=["preview", "preview_exit", "thumb", "shot0_exit", "shot1", "shot2"], default="preview")
 ap.add_argument("--out", default="out")
 ap.add_argument("--scale", type=int, default=55, help="Resolution percentage (55 => 594x1056, 100 => 1080x1920)")
 ap.add_argument("--samples", type=int, default=4)
@@ -150,7 +150,7 @@ def setup_lighting():
     bpy.context.collection.objects.link(fo)
 
 
-def build_escalator_scene(is_short: bool = False):
+def build_escalator_scene(is_short: bool = False, exit_hook: bool = False):
     sc = reset_scene()
     setup_lighting()
 
@@ -318,26 +318,27 @@ def build_escalator_scene(is_short: bool = False):
                 z = max(0.0, min(esc_h_z, u * esc_h_z))
                 sobj.location = (cx, y, z)
 
-        # 2. Left Escalator — Standing lane (right half: x_left + 0.34, 1 person every 1.15 steps)
-        # Note: in long mode, standers pack densely in single file; walkers are sparse (every ~4.5 steps)
+        # 2. Left Escalator — Standing lane (right half: x_left + 0.35)
+        exit_extra_steps = 5.5 if exit_hook else 1.5
         for i, obj in enumerate(stand_l_objs):
-            s_idx = (i * 1.15 + t * step_speed) % (n_steps + 1.5)
+            s_idx = (i * 1.15 + t * step_speed) % (n_steps + exit_extra_steps)
             u = s_idx / n_steps
-            if u <= 1.02:
+            if u <= 1.0:
                 obj.location = (x_left + 0.35, u * esc_len_y, max(0.0, min(esc_h_z, u * esc_h_z)))
             else:
-                # Stepping off onto upper landing
-                extra = (u - 1.02) * esc_len_y
-                obj.location = (x_left + 0.35, esc_len_y + 0.25 + extra, esc_h_z)
+                extra = (u - 1.0) * esc_len_y
+                obj.location = (x_left + 0.35, esc_len_y + extra, esc_h_z)
 
         # 3. Left Escalator — Walking lane (left half: x_left - 0.35)
-        walk_speed = 3.55 if is_short else 3.35
-        walk_spacing = 2.2 if is_short else 5.4  # Short: dense walkers! Long: sparse walkers -> huge empty gaps!
+        walk_speed = 3.55 if is_short else 3.45
+        walk_spacing = 2.2 if is_short else 5.4
         walker_positions_u = []
         cycle_len = n_walk_l * walk_spacing
+        # In exit_hook mode, offset phase so a bright cyan walker zooms off the top exit right at t=0.2..1.8s!
+        t_walk_off = 5.6 if exit_hook else 0.0
         for i, obj in enumerate(walk_l_objs):
-            s_idx = (i * walk_spacing + t * walk_speed) % cycle_len
-            if s_idx <= n_steps + 1.2:
+            s_idx = (i * walk_spacing + (t + t_walk_off) * walk_speed) % cycle_len
+            if s_idx <= n_steps + exit_extra_steps:
                 u = s_idx / n_steps
                 bob = 0.045 * abs(math.sin(t * 9.5 + i * 1.7))
                 if u <= 1.0:
@@ -345,22 +346,22 @@ def build_escalator_scene(is_short: bool = False):
                     walker_positions_u.append(u)
                 else:
                     extra = (u - 1.0) * esc_len_y
-                    obj.location = (x_left - 0.35, esc_len_y + 0.2 + extra, esc_h_z + bob)
+                    obj.location = (x_left - 0.35, esc_len_y + extra, esc_h_z + bob)
             else:
                 obj.location = (x_left - 0.35, -30, -30)
 
-        # 4. Right Escalator — BOTH lanes standing (2 people side-by-side per ~1.12 steps!)
+        # 4. Right Escalator — BOTH lanes standing (2 people side-by-side per ~1.15 steps!)
         for i, obj in enumerate(stand_r_objs):
             row = i // 2
             lane = -1 if (i % 2 == 0) else 1
-            s_idx = (row * 1.15 + (0.25 if lane == 1 else 0.0) + t * step_speed) % (n_steps + 1.5)
+            s_idx = (row * 1.15 + (0.25 if lane == 1 else 0.0) + t * step_speed) % (n_steps + exit_extra_steps)
             u = s_idx / n_steps
             lx = x_right + lane * 0.35
-            if u <= 1.02:
+            if u <= 1.0:
                 obj.location = (lx, u * esc_len_y, max(0.0, min(esc_h_z, u * esc_h_z)))
             else:
-                extra = (u - 1.02) * esc_len_y
-                obj.location = (lx, esc_len_y + 0.25 + extra, esc_h_z)
+                extra = (u - 1.0) * esc_len_y
+                obj.location = (lx, esc_len_y + extra, esc_h_z)
 
         # 5. Bottom entrance queues (subtle shuffling motion)
         for i, obj in enumerate(q_l_objs):
@@ -379,8 +380,8 @@ def build_escalator_scene(is_short: bool = False):
             qy = -0.85 - row * 0.52 + jitter
             obj.location = (qx, qy, 0.0)
 
-        # 6. Beat 3 & Beat 4 glowing step highlights (long shot only)
-        if not is_short:
+        # 6. Beat 3 & Beat 4 glowing step highlights (long shot only, disabled in exit_hook)
+        if not is_short and not exit_hook:
             hl_empty_on = smoothstep(12.2, 12.8, t) * (1.0 - smoothstep(17.1, 17.6, t))
             hl_full_on = smoothstep(17.2, 17.8, t) * (1.0 - smoothstep(21.5, 22.0, t))
             pulse = 0.72 + 0.28 * math.sin(t * 8.0)
@@ -388,7 +389,6 @@ def build_escalator_scene(is_short: bool = False):
             for i, ep in enumerate(empty_pads):
                 u = (i + phase) / n_steps
                 if hl_empty_on > 0.05 and 0.06 <= u <= 0.94:
-                    # Hide pad if a walker is right on this step
                     near_walker = any(abs(wu - u) < 0.075 for wu in walker_positions_u)
                     if not near_walker:
                         ep.location = (x_left - 0.35, u * esc_len_y, u * esc_h_z + 0.045)
@@ -406,8 +406,14 @@ def build_escalator_scene(is_short: bool = False):
                 else:
                     fp.location = (x_right, 0, -50)
 
-        # 7. Camera choreography (framed cleanly with top/bottom HUD breathing room)
-        if is_short:
+        # 7. Camera choreography
+        if exit_hook:
+            # Diagonal close-up right at the TOP EXIT (similar to the 13s oblique angle!)
+            # Shows Left fast cyan walker stepping off first while Right pours out two-by-two nonstop!
+            p = smoothstep(0.0, 3.80, t)
+            cam_obj.location = (lerp(-4.5, -3.5, p), lerp(5.8, 6.6, p), lerp(12.2, 11.9, p))
+            target.location = (0.15, esc_len_y - 0.4, esc_h_z + 0.4)
+        elif is_short:
             p = smoothstep(0.0, 7.2, t)
             cam_obj.location = (lerp(-0.45, 0.45, p), lerp(-8.8, -8.2, p), lerp(8.8, 8.2, p))
             target.location = (0.0, esc_len_y * 0.48, esc_h_z * 0.58)
@@ -478,6 +484,18 @@ if args.mode == "preview":
     sc2.render.filepath = str(OUT_DIR / "preview_short_rev.png")
     bpy.ops.render.render(write_still=True)
     print("Preview stills done.")
+
+elif args.mode == "preview_exit":
+    sc, upd = build_escalator_scene(is_short=False, exit_hook=True)
+    for name, t in [("preview_exit_00.png", 0.3), ("preview_exit_15.png", 1.5), ("preview_exit_30.png", 3.0)]:
+        upd(t)
+        sc.render.filepath = str(OUT_DIR / name)
+        bpy.ops.render.render(write_still=True)
+    print("Exit preview stills done.")
+
+elif args.mode == "shot0_exit":
+    sc, upd = build_escalator_scene(is_short=False, exit_hook=True)
+    render_frames_to_mp4(sc, upd, 3.80, "shot0_exit", OUT_DIR / "shot0_exit_hook.mp4")
 
 elif args.mode == "thumb":
     sc, upd = build_escalator_scene(is_short=False)

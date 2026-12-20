@@ -1,9 +1,14 @@
-"""render_short.py — 1080x1920 / 30fps Glass-HUD Shorts Compositor for `escalator-standing-only` (JA v01).
+"""render_short.py — 1080x1920 / 30fps Glass-HUD Shorts Compositor for `escalator-standing-only` (JA v02).
 
-Strictly follows COMMON_STANDARDS.md & PRODUCTION_GUIDE.md (v1.19):
-- Safe zone: all primary text, pills, gauges & notes strictly inside x=[58..880], y=[296..1420]
-- Pure Aoede voiceover (`out/voice_ja_v01.wav`, zero atempo) + subtle synthesized transition chimes
-- Loudness normalized to -15.5 LUFS / TP -1.5 dBFS
+v02 Upgrades:
+- 0.00-3.80s: Tight diagonal close-up at the TOP EXIT (`shot0_exit_hook.mp4`) showing Left fast walker
+  exiting first vs Right pairs stepping off nonstop, with ultra-minimal caption 「歩く人は速い。でも、全体は？」.
+- Ambient moving blurred background (`assets/escalator_bg_clean.png`, heavily blurred & darkened with slow
+  drift) blended cleanly behind the dark studio void so the 3D comparison CG & HUD stay razor-sharp while
+  clearly signaling illustrative atmosphere (not real station footage).
+- Verified TfL Holborn Pilot Report p.30 metric: 「約3割増」（~30% increase comparing same escalator across
+  weeks; 115/151 completely removed).
+- Measured closing: 「どの駅でも同じ結果になるわけではありません」.
 """
 
 import argparse
@@ -56,7 +61,7 @@ def draw_text_vcenter(d: ImageDraw.ImageDraw, x: int, y_center: float, text: str
     d.text((x, y), text, font=font, fill=fill)
 
 
-def draw_pill(d: ImageDraw.ImageDraw, x: int, y: int, text: str, fg: str, bg: tuple, border: str, size: int = 20):
+def draw_pill(d: ImageDraw.ImageDraw, x: int, y: int, text: str, fg: str, bg: tuple, border: str, size: int = 19):
     f = get_font(size, True)
     tw = d.textlength(text, font=f)
     px, py = 18, 8
@@ -72,7 +77,6 @@ def make_hud_overlay(
     title: str,
     legends=None,
     compare_bar: bool = False,
-    col_labels=None,
     bottom_note: str = "",
     accent: str = EMERALD,
     bottom_accent: str = TEAL,
@@ -91,57 +95,43 @@ def make_hud_overlay(
         cy = y0 + 44
 
     card_h = 78
-    d.rounded_rectangle((x0, cy, x0 + card_w, cy + card_h), radius=16, fill=(10, 20, 32, 208), outline=accent, width=2)
+    d.rounded_rectangle((x0, cy, x0 + card_w, cy + card_h), radius=16, fill=(10, 20, 32, 212), outline=accent, width=2)
     d.rounded_rectangle((x0 + 14, cy + 14, x0 + 21, cy + card_h - 14), radius=4, fill=accent)
 
     f_size = 33
-    while f_size > 22 and d.textlength(title, font=get_font(f_size, True)) > (card_w - 56):
+    while f_size > 21 and d.textlength(title, font=get_font(f_size, True)) > (card_w - 56):
         f_size -= 1
     draw_text_vcenter(d, x0 + 36, cy + card_h / 2.0, title, get_font(f_size, True), WHITE)
 
     ny_cur = cy + card_h + 10
 
-    if col_labels:
-        # Side-by-side compact pills aligned over Left & Right escalators (strictly inside x=[58..880])
-        (l_txt, l_col), (r_txt, r_col) = col_labels
-        pw = 398
-        ph = 48
-        # Left card
-        d.rounded_rectangle((x0, ny_cur, x0 + pw, ny_cur + ph), radius=12, fill=(36, 16, 18, 215), outline=l_col, width=2)
-        draw_text_vcenter(d, x0 + 18, ny_cur + ph / 2.0, l_txt, get_font(22, True), WHITE)
-        # Right card
-        rx0 = x0 + pw + 26
-        d.rounded_rectangle((rx0, ny_cur, x0 + card_w, ny_cur + ph), radius=12, fill=(12, 34, 28, 215), outline=r_col, width=2)
-        draw_text_vcenter(d, rx0 + 18, ny_cur + ph / 2.0, r_txt, get_font(22, True), WHITE)
-        ny_cur += ph + 8
-
     if compare_bar:
-        bh = 74
-        d.rounded_rectangle((x0, ny_cur, x0 + card_w, ny_cur + bh), radius=12, fill=(10, 20, 32, 210), outline=(110, 175, 205, 110), width=1)
+        # Relative visual bar (~30% gain, NO unverified 115/151 numbers)
+        bh = 76
+        d.rounded_rectangle((x0, ny_cur, x0 + card_w, ny_cur + bh), radius=12, fill=(10, 20, 32, 215), outline=(110, 175, 205, 115), width=1)
         f_s = get_font(19, True)
-        # Row 1: 115人/分
-        draw_text_vcenter(d, x0 + 16, ny_cur + 21, "片側歩き", f_s, CORAL)
-        d.rounded_rectangle((x0 + 112, ny_cur + 11, x0 + 112 + int(470 * (115 / 151)), ny_cur + 31), radius=6, fill=CORAL)
-        draw_text_vcenter(d, x0 + 124 + int(470 * (115 / 151)), ny_cur + 21, "115人/分", f_s, WHITE)
-        # Row 2: 151人/分 (+31%)
-        draw_text_vcenter(d, x0 + 16, ny_cur + 53, "両側立ち", f_s, EMERALD)
-        d.rounded_rectangle((x0 + 112, ny_cur + 43, x0 + 112 + 470, ny_cur + 63), radius=6, fill=EMERALD)
-        draw_text_vcenter(d, x0 + 124 + 470, ny_cur + 53, "151人/分 (+31%)", f_s, EMERALD)
+        draw_text_vcenter(d, x0 + 16, ny_cur + 22, "片側歩き", f_s, CORAL)
+        d.rounded_rectangle((x0 + 112, ny_cur + 12, x0 + 112 + 370, ny_cur + 32), radius=6, fill=CORAL)
+        draw_text_vcenter(d, x0 + 112 + 382, ny_cur + 22, "通常（基準）", f_s, MUTED)
+
+        draw_text_vcenter(d, x0 + 16, ny_cur + 54, "両側立ち", f_s, EMERALD)
+        d.rounded_rectangle((x0 + 112, ny_cur + 44, x0 + 112 + int(370 * 1.30), ny_cur + 64), radius=6, fill=EMERALD)
+        draw_text_vcenter(d, x0 + 112 + int(370 * 1.30) + 12, ny_cur + 54, "約30%増", f_s, EMERALD)
 
     if legends:
         lh = 40
-        d.rounded_rectangle((x0, ny_cur, x0 + card_w, ny_cur + lh), radius=10, fill=(10, 20, 32, 205), outline=(120, 175, 205, 105), width=1)
+        d.rounded_rectangle((x0, ny_cur, x0 + card_w, ny_cur + lh), radius=10, fill=(10, 20, 32, 208), outline=(120, 175, 205, 110), width=1)
         f_l = get_font(18, True)
         cx = x0 + 16
         for lcol, ltxt in legends:
             d.rounded_rectangle((cx, ny_cur + 12, cx + 14, ny_cur + 26), radius=4, fill=lcol)
             draw_text_vcenter(d, cx + 20, ny_cur + lh / 2.0, ltxt, f_l, WHITE)
-            cx += int(d.textlength(ltxt, font=f_l)) + 30
+            cx += int(d.textlength(ltxt, font=f_l)) + 28
 
     if bottom_note:
         ny = 1362
-        nh = 54
-        bf_size = 20
+        nh = 52
+        bf_size = 19
         while bf_size > 15 and d.textlength(bottom_note, font=get_font(bf_size, True)) > (card_w - 40):
             bf_size -= 1
         f_b = get_font(bf_size, True)
@@ -180,6 +170,23 @@ def synthesize_sfx(out_wav: Path, total_sec: float, events, sr: int = 48000):
         wf.writeframes(bytes(raw))
 
 
+def build_moving_blurred_bg(img_path: Path, total_dur: float, out_mp4: Path):
+    """Create a slowly drifting, heavily blurred & darkened underground-station ambient background."""
+    n_frames = int(round(total_dur * FPS))
+    vf = (
+        f"scale=1280:2276:force_original_aspect_ratio=increase,crop=1280:2276,"
+        f"gblur=sigma=24,eq=brightness=-0.32:contrast=0.88:saturation=0.72,"
+        f"zoompan=z='1.0+0.08*on/{n_frames}':x='iw/2-(iw/zoom/2)':y='(ih-ih/zoom)*(1-on/{n_frames})*0.75':d={n_frames}:s=1080x1920:fps={FPS}"
+    )
+    sp.run([
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-i", str(img_path),
+        "-vf", vf, "-t", f"{total_dur:.3f}", "-an",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-pix_fmt", "yuv420p", str(out_mp4),
+    ], check=True)
+
+
 def build_cg_slice(cg_src: Path, src_start: float, src_end: float, dur: float, out: Path):
     slice_len = max(0.1, src_end - src_start)
     pts_factor = dur / slice_len
@@ -193,92 +200,94 @@ def build_cg_slice(cg_src: Path, src_start: float, src_end: float, dur: float, o
     ], check=True)
 
 
-def apply_hud(seg_in: Path, hud_png: Path, seg_out: Path):
+def composite_seg(bg_mp4: Path, bg_start: float, cg_seg: Path, hud_png: Path, dur: float, seg_out: Path):
+    """Blend slowly-moving blurred station bg behind dark studio void (lighten keeps CG 100% crisp!) + overlay HUD."""
+    fc = (
+        f"[0:v]trim=start={bg_start:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,format=rgb24[bg];"
+        f"[1:v]setpts=PTS-STARTPTS,format=rgb24[cg];"
+        f"[bg][cg]blend=all_mode=lighten,format=rgba[merged];"
+        f"[merged][2:v]overlay=0:0:format=auto,format=yuv420p[v]"
+    )
     sp.run([
         "ffmpeg", "-y", "-loglevel", "error",
-        "-i", str(seg_in), "-i", str(hud_png),
-        "-filter_complex", "[0:v][1:v]overlay=0:0:format=auto[v]",
-        "-map", "[v]", "-an",
-        "-r", str(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "17",
+        "-i", str(bg_mp4), "-i", str(cg_seg), "-i", str(hud_png),
+        "-filter_complex", fc, "-map", "[v]", "-an",
+        "-t", f"{dur:.3f}", "-r", str(FPS),
+        "-c:v", "libx264", "-preset", "medium", "-crf", "17",
         "-pix_fmt", "yuv420p", str(seg_out),
     ], check=True)
 
 
-def seg_specs_ja():
-    # Total duration: 4.35 + 8.00 + 4.80 + 4.65 + 7.20 = 29.00s (matches voice_ja_v01.wav 28.57s + 0.43s tail)
+def seg_specs_ja_v02():
+    # Total: 3.80 + 7.20 + 4.75 + 4.40 + 6.55 = 26.70s (matches voice_ja_v02.wav 26.23s + 0.47s tail)
     return [
         {
-            "id": "01_hook_compare",
-            "src": "out/shot1_long_escalator.mp4",
+            "id": "01_exit_hook",
+            "src": "out/shot0_exit_hook.mp4",
             "src_start": 0.00,
-            "src_end": 4.35,
-            "dur": 4.35,
-            "badge": "模式シミュレーション（長い・混雑時）",
-            "title": "両側に立つ方が、実はたくさん運べる",
-            "col_labels": (("左：片側歩き（入口混雑）", CORAL), ("右：両側立ち（スムーズ）", EMERALD)),
+            "src_end": 3.80,
+            "dur": 3.80,
+            "badge": "",
+            "title": "歩く人は速い。でも、全体は？",
             "compare_bar": False,
             "legends": [],
-            "bottom_note": "※長いエスカレーター混雑時の仕組みを可視化した模式モデル",
-            "accent": EMERALD,
+            "bottom_note": "※背景はイメージ／比較は模式CG",
+            "accent": CYAN,
             "bottom_accent": TEAL,
         },
         {
-            "id": "02_holborn_data",
+            "id": "02_holborn_30pct",
             "src": "out/shot1_long_escalator.mp4",
-            "src_start": 4.35,
-            "src_end": 12.35,
-            "dur": 8.00,
+            "src_start": 0.00,
+            "src_end": 7.20,
+            "dur": 7.20,
             "badge": "ロンドン地下鉄 ホルボーン駅実験",
-            "title": "毎分115人 → 両側立ちで151人に増加",
-            "col_labels": None,
+            "title": "混雑時に両側立ちで、運べる人数が約3割増",
             "compare_bar": True,
             "legends": [],
-            "bottom_note": "出典：ロンドン交通局（TfL）ホルボーン駅試験（高さ約23.4m）",
-            "accent": CYAN,
-            "bottom_accent": CYAN,
+            "bottom_note": "出典：TfL ホルボーン駅パイロット報告書 p.30（別週比較）",
+            "accent": EMERALD,
+            "bottom_accent": EMERALD,
         },
         {
             "id": "03_empty_steps",
             "src": "out/shot1_long_escalator.mp4",
             "src_start": 12.35,
-            "src_end": 17.15,
-            "dur": 4.80,
-            "badge": "長いエスカレーター（約23.4m）",
+            "src_end": 17.10,
+            "dur": 4.75,
+            "badge": "長いエスカレーター（模式CG）",
             "title": "歩く人が少なく、歩行レーンが空き段だらけ",
-            "col_labels": None,
             "compare_bar": False,
             "legends": [(CORAL, "赤い枠：使われない空き段"), (CYAN, "歩く人は少数")],
-            "bottom_note": "※長いほど歩く人が減り、立ち側入口に行列がたまりやすい",
+            "bottom_note": "※背景はイメージ／比較は模式CG",
             "accent": CORAL,
             "bottom_accent": CORAL,
         },
         {
             "id": "04_both_stand_gain",
             "src": "out/shot1_long_escalator.mp4",
-            "src_start": 17.15,
-            "src_end": 21.80,
-            "dur": 4.65,
-            "badge": "両側立ちの効果（混雑時）",
-            "title": "両側を埋めると空き段が減り、約3割増",
-            "col_labels": None,
+            "src_start": 17.20,
+            "src_end": 21.60,
+            "dur": 4.40,
+            "badge": "両側立ち（模式CG）",
+            "title": "両側を埋めれば空き段が減り、多く降りられる",
             "compare_bar": False,
-            "legends": [(EMERALD, "両側ぎっしり：空き段を解消して輸送力アップ")],
-            "bottom_note": "出典：TfL ホルボーン駅試験・Harrison et al. (2016)",
+            "legends": [(EMERALD, "二列が埋まり、空き段を解消")],
+            "bottom_note": "出典：TfL ホルボーン駅パイロット報告書 p.30",
             "accent": EMERALD,
             "bottom_accent": EMERALD,
         },
         {
-            "id": "05_short_reversal",
+            "id": "05_conditions_end",
             "src": "out/shot2_short_escalator.mp4",
             "src_start": 0.00,
-            "src_end": 7.20,
-            "dur": 7.20,
-            "badge": "注意点：短いエスカレーター",
-            "title": "短いと歩く人が増え、両側立ちは逆に減る",
-            "col_labels": (("左：片側歩き（速い）", CYAN), ("右：両側立ち（詰まる）", GOLD)),
+            "src_end": 6.55,
+            "dur": 6.55,
+            "badge": "条件による違い（模式CG）",
+            "title": "どの駅でも同じ結果になるわけではありません",
             "compare_bar": False,
-            "legends": [],
-            "bottom_note": "※両側立ちが有利なのは「長くて混雑した場面（目安18.5m超）」限定",
+            "legends": [(GOLD, "長さや混み具合で変わる"), (EMERALD, "効果が出やすいのは長く混雑した場面")],
+            "bottom_note": "※背景はイメージ／比較は模式CG（TfL報告書 p.30）",
             "accent": GOLD,
             "bottom_accent": GOLD,
         },
@@ -287,15 +296,20 @@ def seg_specs_ja():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--audio", type=Path, default=Path("out/voice_ja_v01.wav"))
-    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v01.mp4"))
+    ap.add_argument("--audio", type=Path, default=Path("out/voice_ja_v02.wav"))
+    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v02.mp4"))
     args = ap.parse_args()
 
-    work = Path("out/build_ja_v01")
+    work = Path("out/build_ja_v02")
     work.mkdir(parents=True, exist_ok=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    specs = seg_specs_ja()
+    specs = seg_specs_ja_v02()
+    total_dur = sum(s["dur"] for s in specs)
+
+    bg_mp4 = work / "bg_moving_blur.mp4"
+    build_moving_blurred_bg(Path("assets/escalator_bg_clean.png"), total_dur + 0.5, bg_mp4)
+
     seg_files = []
     t_acc = 0.0
     sfx_events = []
@@ -312,12 +326,11 @@ def main():
             title=s["title"],
             legends=s.get("legends"),
             compare_bar=s.get("compare_bar", False),
-            col_labels=s.get("col_labels"),
             bottom_note=s["bottom_note"],
             accent=s["accent"],
             bottom_accent=s["bottom_accent"],
         )
-        apply_hud(raw_seg, hud_png, fin_seg)
+        composite_seg(bg_mp4, t_acc, raw_seg, hud_png, s["dur"], fin_seg)
         seg_files.append(fin_seg)
 
         if i == 1:
