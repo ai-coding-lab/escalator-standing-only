@@ -201,12 +201,14 @@ def build_cg_slice(cg_src: Path, src_start: float, src_end: float, dur: float, o
 
 
 def build_hero_chart_overlay(dur: float, work: Path) -> Path:
-    """Render 30fps transparent RGBA overlay for Segment 2 (3.80-11.00s):
-    - Slightly dims the moving 3D escalators behind it so they remain visibly alive while the chart pops.
-    - Two large horizontal bars ("片側を空ける" / "両側に立つ") grow together from the exact same left baseline
-      to 100% (0.3-2.3s), then ONLY "両側に立つ" surges one extra stage to 130% (3.3-4.5s).
-    - The instant it hits 130% (4.55s), giant 「約＋30%」 pops in cleanly with
-      「ロンドン・ホルボーン駅の試験／同じ時間に通過した人数」 directly underneath, holding >2s for effortless reading.
+    """Render 30fps transparent RGBA overlay for Segment 2 (3.80-11.00s, v04):
+    - Header 「同じ時間に通過した人数」 sits prominently ABOVE the two bars from frame 0 so viewers know
+      what is being measured before the bars finish growing.
+    - Equal baseline growth shortened by 1.0s (t_seg 0.20..1.20s -> t_abs 4.00..5.00s).
+    - Green bar surges one extra stage (t_seg 4.00..5.25s -> t_abs 7.80..9.05s) and giant 「約＋30%」 pops in
+      at t_seg 5.25..5.55s (t_abs 9.05..9.35s), locked directly to spoken 「約3割増えました」 (9.30s),
+      holding 1.65s through 11.00s.
+    - Under 「約＋30%」, clean single sub-label: 「ロンドン・ホルボーン駅の試験」.
     - Strictly inside v1.19 safe zone x=[58..880], y=[296..1420].
     """
     ov_dir = work / "hero_chart_frames"
@@ -220,11 +222,11 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
     x0, max_x = 58, 880
     card_w = max_x - x0
 
-    f_badge = get_font(20, True)
-    f_lbl = get_font(32, True)
+    f_hdr = get_font(36, True)
+    f_lbl = get_font(30, True)
     f_tag = get_font(22, True)
-    f_big = get_font(124, True)
-    f_sub = get_font(24, True)
+    f_big = get_font(126, True)
+    f_sub = get_font(28, True)
     f_note = get_font(19, True)
 
     for f in range(n_frames):
@@ -232,32 +234,37 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
 
-        # Gentle full-frame dim veil (fade in 0.0..0.35s, fade out last 0.30s) so moving 3D escalators stay visible
+        # Gentle full-frame dim veil so moving 3D escalators remain visibly alive behind the chart
         dim_a = smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(dur - 0.30, dur, t))
         d.rectangle((0, 0, W, H), fill=(6, 12, 22, int(148 * dim_a)))
 
-        # Top minimal pill only (no cluttered top card)
+        # Top minimal pill
         draw_pill(d, x0, 296, "ロンドン地下鉄 ホルボーン駅実験", EMERALD, (10, 24, 36, 225), EMERALD, size=20)
 
-        # Main centered glass panel strictly inside safe zone y=[450..1240]
-        px0, py0, px1, py1 = x0, 448, max_x, 1228
-        d.rounded_rectangle((px0, py0, px1, py1), radius=26, fill=(9, 19, 32, 222), outline=(92, 165, 195, 130), width=2)
+        # Main centered glass panel strictly inside safe zone y=[420..1240]
+        px0, py0, px1, py1 = x0, 418, max_x, 1246
+        d.rounded_rectangle((px0, py0, px1, py1), radius=26, fill=(9, 19, 32, 224), outline=(92, 165, 195, 135), width=2)
 
-        # Bar geometry (same left baseline bx0, base 100% width = 540px, +30% width = 702px -> fits inside px1 - 44!)
         bx0 = px0 + 44
         base_w = 528
-        extra_w = int(round(base_w * 0.30))  # 158px -> total 686px (bx0+686 = 788 <= 836!)
-        bar_h = 68
+        extra_w = int(round(base_w * 0.30))  # 158px -> total 686px
+        bar_h = 66
 
-        p_base = smoothstep(0.30, 2.30, t)
-        p_surge = smoothstep(3.30, 4.55, t)
-        p_pop = smoothstep(4.50, 4.95, t)
+        # Header ABOVE the bars: what is being measured (readable on smartphone from frame 0!)
+        hdr_txt = "同じ時間に通過した人数"
+        d.rounded_rectangle((bx0, py0 + 36, bx0 + 8, py0 + 82), radius=4, fill=TEAL)
+        draw_text_vcenter(d, bx0 + 22, py0 + 59, hdr_txt, f_hdr, WHITE)
+        d.line([(bx0, py0 + 102), (px1 - 44, py0 + 102)], fill=(120, 180, 210, 85), width=2)
+
+        # v04 timing synced to voice_ja_v02.wav (seg starts at 3.80s, 「約3割増えました」 at 9.30s => t_seg=5.50s)
+        p_base = smoothstep(0.20, 1.20, t)
+        p_surge = smoothstep(4.00, 5.25, t)
+        p_pop = smoothstep(5.25, 5.55, t)
 
         # Bar 1: 「片側を空ける」(Coral)
-        y_lbl1 = py0 + 54
-        y_bar1 = py0 + 106
+        y_lbl1 = py0 + 126
+        y_bar1 = py0 + 174
         d.text((bx0, y_lbl1), "片側を空ける", font=f_lbl, fill=(255, 158, 145, 255))
-        # Track background
         d.rounded_rectangle((bx0, y_bar1, bx0 + base_w + extra_w, y_bar1 + bar_h), radius=14, fill=(22, 34, 50, 185))
         w1 = max(16, int(round(base_w * p_base)))
         d.rounded_rectangle((bx0, y_bar1, bx0 + w1, y_bar1 + bar_h), radius=14, fill=(255, 104, 96, 245))
@@ -266,8 +273,8 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
             draw_text_vcenter(d, bx0 + 20, y_bar1 + bar_h / 2.0, "基準", f_tag, (255, 245, 242, al))
 
         # Bar 2: 「両側に立つ」(Emerald)
-        y_lbl2 = py0 + 216
-        y_bar2 = py0 + 268
+        y_lbl2 = py0 + 276
+        y_bar2 = py0 + 324
         d.text((bx0, y_lbl2), "両側に立つ", font=f_lbl, fill=(108, 248, 198, 255))
         d.rounded_rectangle((bx0, y_bar2, bx0 + base_w + extra_w, y_bar2 + bar_h), radius=14, fill=(22, 34, 50, 185))
         w2_base = max(16, int(round(base_w * p_base)))
@@ -275,7 +282,7 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
         w2_tot = w2_base + w2_extra
         d.rounded_rectangle((bx0, y_bar2, bx0 + w2_tot, y_bar2 + bar_h), radius=14, fill=(56, 224, 164, 245))
 
-        # Highlighted +30% surge tip with crisp bright glow
+        # Highlighted +30% surge tip
         if w2_extra > 8:
             d.rounded_rectangle(
                 (bx0 + base_w, y_bar2, bx0 + w2_tot, y_bar2 + bar_h),
@@ -285,48 +292,35 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
                 width=3,
             )
 
-        # Crisp vertical dashed reference line at 100% baseline (connecting both bars!)
+        # Crisp vertical dashed reference line at 100% baseline
         if p_base > 0.70:
             line_x = bx0 + base_w
             la = int(200 * min(1.0, (p_base - 0.70) / 0.30))
-            for dy in range(y_bar1 - 12, y_bar2 + bar_h + 16, 18):
-                d.line([(line_x, dy), (line_x, min(y_bar2 + bar_h + 16, dy + 10))], fill=(210, 232, 245, la), width=3)
+            for dy in range(y_bar1 - 10, y_bar2 + bar_h + 14, 18):
+                d.line([(line_x, dy), (line_x, min(y_bar2 + bar_h + 14, dy + 10))], fill=(210, 232, 245, la), width=3)
 
-        # Giant 「約＋30%」 hero callout + sub-caption directly underneath (pops at 4.55s, holds cleanly to 7.20s!)
+        # Giant 「約＋30%」 pops right on 「約3割増えました」 (t_abs=9.30s) + clean single sub-label underneath
         if p_pop > 0.02:
             al_big = int(255 * p_pop)
-            y_shift = int(round(22 * (1.0 - p_pop)))
+            y_shift = int(round(20 * (1.0 - p_pop)))
 
-            # Subtle glowing divider
-            div_y = py0 + 388
+            div_y = py0 + 436
             d.line([(bx0, div_y), (px1 - 44, div_y)], fill=(78, 232, 178, int(115 * p_pop)), width=2)
 
             hero_txt = "約＋30%"
             hw = int(d.textlength(hero_txt, font=f_big))
             hx = px0 + (card_w - hw) // 2
-            hy = py0 + 422 + y_shift
-            # Soft emerald halo behind giant number
+            hy = py0 + 474 + y_shift
             d.text((hx, hy), hero_txt, font=f_big, fill=(92, 252, 196, al_big), stroke_width=6, stroke_fill=(10, 56, 42, al_big))
 
-            sub_txt = "ロンドン・ホルボーン駅の試験／同じ時間に通過した人数"
-            sf_sz = 25
-            while sf_sz > 18 and d.textlength(sub_txt, font=get_font(sf_sz, True)) > (card_w - 64):
-                sf_sz -= 1
-            f_sub_fit = get_font(sf_sz, True)
-            sw = int(d.textlength(sub_txt, font=f_sub_fit))
+            sub_txt = "ロンドン・ホルボーン駅の試験"
+            sw = int(d.textlength(sub_txt, font=f_sub))
             sx = px0 + (card_w - sw) // 2
-            sy = py0 + 592 + y_shift
-            d.text((sx, sy), sub_txt, font=f_sub_fit, fill=(232, 244, 252, al_big))
+            sy = py0 + 654 + y_shift
+            d.text((sx, sy), sub_txt, font=f_sub, fill=(232, 244, 252, al_big))
 
-            rel_txt = "※相対比較（同じエスカレーターの別週比較・TfL報告書 p.30）"
-            rf_sz = 19
-            f_rel = get_font(rf_sz, False)
-            rw = int(d.textlength(rel_txt, font=f_rel))
-            rx = px0 + (card_w - rw) // 2
-            d.text((rx, py0 + 642 + y_shift), rel_txt, font=f_rel, fill=(176, 202, 220, al_big))
-
-        # Bottom note strictly inside safe zone
-        b_txt = "出典：TfL ホルボーン駅パイロット報告書 p.30"
+        # Bottom source note strictly inside safe zone
+        b_txt = "出典：TfL ホルボーン駅パイロット報告書 p.30（相対比較）"
         btw = int(d.textlength(b_txt, font=f_note))
         bw = min(card_w, btw + 40)
         d.rounded_rectangle((x0, 1362, x0 + bw, 1414), radius=12, fill=(10, 20, 32, 215), outline=EMERALD, width=2)
@@ -440,10 +434,10 @@ def seg_specs_ja_v03():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--audio", type=Path, default=Path("out/voice_ja_v02.wav"))
-    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v03.mp4"))
+    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v04.mp4"))
     args = ap.parse_args()
 
-    work = Path("out/build_ja_v03")
+    work = Path("out/build_ja_v04")
     work.mkdir(parents=True, exist_ok=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
@@ -484,7 +478,7 @@ def main():
 
         if i == 1:
             sfx_events.append((t_acc + 0.05, [440.0, 587.33], 0.28, 0.11))
-            sfx_events.append((t_acc + 4.55, [523.25, 659.25, 783.99], 0.48, 0.16))  # 「約＋30%」 hero pop chord!
+            sfx_events.append((t_acc + 5.30, [523.25, 659.25, 783.99], 0.48, 0.16))  # 「約＋30%」 hero pop chord synced to 9.30s!
         elif i == 2:
             sfx_events.append((t_acc + 0.05, [392.0, 493.88], 0.30, 0.11))
         elif i == 3:
