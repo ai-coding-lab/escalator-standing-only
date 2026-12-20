@@ -200,8 +200,151 @@ def build_cg_slice(cg_src: Path, src_start: float, src_end: float, dur: float, o
     ], check=True)
 
 
-def composite_seg(bg_mp4: Path, bg_start: float, cg_seg: Path, hud_png: Path, dur: float, seg_out: Path):
-    """Blend slowly-moving blurred station bg behind dark studio void (lighten keeps CG 100% crisp!) + overlay HUD."""
+def build_hero_chart_overlay(dur: float, work: Path) -> Path:
+    """Render 30fps transparent RGBA overlay for Segment 2 (3.80-11.00s):
+    - Slightly dims the moving 3D escalators behind it so they remain visibly alive while the chart pops.
+    - Two large horizontal bars ("片側を空ける" / "両側に立つ") grow together from the exact same left baseline
+      to 100% (0.3-2.3s), then ONLY "両側に立つ" surges one extra stage to 130% (3.3-4.5s).
+    - The instant it hits 130% (4.55s), giant 「約＋30%」 pops in cleanly with
+      「ロンドン・ホルボーン駅の試験／同じ時間に通過した人数」 directly underneath, holding >2s for effortless reading.
+    - Strictly inside v1.19 safe zone x=[58..880], y=[296..1420].
+    """
+    ov_dir = work / "hero_chart_frames"
+    ov_dir.mkdir(parents=True, exist_ok=True)
+    n_frames = int(round(dur * FPS))
+
+    def smoothstep(a, b, x):
+        t = max(0.0, min(1.0, (x - a) / max(1e-6, b - a)))
+        return t * t * (3.0 - 2.0 * t)
+
+    x0, max_x = 58, 880
+    card_w = max_x - x0
+
+    f_badge = get_font(20, True)
+    f_lbl = get_font(32, True)
+    f_tag = get_font(22, True)
+    f_big = get_font(124, True)
+    f_sub = get_font(24, True)
+    f_note = get_font(19, True)
+
+    for f in range(n_frames):
+        t = f / FPS
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+
+        # Gentle full-frame dim veil (fade in 0.0..0.35s, fade out last 0.30s) so moving 3D escalators stay visible
+        dim_a = smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(dur - 0.30, dur, t))
+        d.rectangle((0, 0, W, H), fill=(6, 12, 22, int(148 * dim_a)))
+
+        # Top minimal pill only (no cluttered top card)
+        draw_pill(d, x0, 296, "ロンドン地下鉄 ホルボーン駅実験", EMERALD, (10, 24, 36, 225), EMERALD, size=20)
+
+        # Main centered glass panel strictly inside safe zone y=[450..1240]
+        px0, py0, px1, py1 = x0, 448, max_x, 1228
+        d.rounded_rectangle((px0, py0, px1, py1), radius=26, fill=(9, 19, 32, 222), outline=(92, 165, 195, 130), width=2)
+
+        # Bar geometry (same left baseline bx0, base 100% width = 540px, +30% width = 702px -> fits inside px1 - 44!)
+        bx0 = px0 + 44
+        base_w = 528
+        extra_w = int(round(base_w * 0.30))  # 158px -> total 686px (bx0+686 = 788 <= 836!)
+        bar_h = 68
+
+        p_base = smoothstep(0.30, 2.30, t)
+        p_surge = smoothstep(3.30, 4.55, t)
+        p_pop = smoothstep(4.50, 4.95, t)
+
+        # Bar 1: 「片側を空ける」(Coral)
+        y_lbl1 = py0 + 54
+        y_bar1 = py0 + 106
+        d.text((bx0, y_lbl1), "片側を空ける", font=f_lbl, fill=(255, 158, 145, 255))
+        # Track background
+        d.rounded_rectangle((bx0, y_bar1, bx0 + base_w + extra_w, y_bar1 + bar_h), radius=14, fill=(22, 34, 50, 185))
+        w1 = max(16, int(round(base_w * p_base)))
+        d.rounded_rectangle((bx0, y_bar1, bx0 + w1, y_bar1 + bar_h), radius=14, fill=(255, 104, 96, 245))
+        if p_base > 0.85:
+            al = int(235 * min(1.0, (p_base - 0.85) / 0.15))
+            draw_text_vcenter(d, bx0 + 20, y_bar1 + bar_h / 2.0, "基準", f_tag, (255, 245, 242, al))
+
+        # Bar 2: 「両側に立つ」(Emerald)
+        y_lbl2 = py0 + 216
+        y_bar2 = py0 + 268
+        d.text((bx0, y_lbl2), "両側に立つ", font=f_lbl, fill=(108, 248, 198, 255))
+        d.rounded_rectangle((bx0, y_bar2, bx0 + base_w + extra_w, y_bar2 + bar_h), radius=14, fill=(22, 34, 50, 185))
+        w2_base = max(16, int(round(base_w * p_base)))
+        w2_extra = int(round(extra_w * p_surge))
+        w2_tot = w2_base + w2_extra
+        d.rounded_rectangle((bx0, y_bar2, bx0 + w2_tot, y_bar2 + bar_h), radius=14, fill=(56, 224, 164, 245))
+
+        # Highlighted +30% surge tip with crisp bright glow
+        if w2_extra > 8:
+            d.rounded_rectangle(
+                (bx0 + base_w, y_bar2, bx0 + w2_tot, y_bar2 + bar_h),
+                radius=12,
+                fill=(116, 255, 206, 255),
+                outline=(240, 255, 250, 255),
+                width=3,
+            )
+
+        # Crisp vertical dashed reference line at 100% baseline (connecting both bars!)
+        if p_base > 0.70:
+            line_x = bx0 + base_w
+            la = int(200 * min(1.0, (p_base - 0.70) / 0.30))
+            for dy in range(y_bar1 - 12, y_bar2 + bar_h + 16, 18):
+                d.line([(line_x, dy), (line_x, min(y_bar2 + bar_h + 16, dy + 10))], fill=(210, 232, 245, la), width=3)
+
+        # Giant 「約＋30%」 hero callout + sub-caption directly underneath (pops at 4.55s, holds cleanly to 7.20s!)
+        if p_pop > 0.02:
+            al_big = int(255 * p_pop)
+            y_shift = int(round(22 * (1.0 - p_pop)))
+
+            # Subtle glowing divider
+            div_y = py0 + 388
+            d.line([(bx0, div_y), (px1 - 44, div_y)], fill=(78, 232, 178, int(115 * p_pop)), width=2)
+
+            hero_txt = "約＋30%"
+            hw = int(d.textlength(hero_txt, font=f_big))
+            hx = px0 + (card_w - hw) // 2
+            hy = py0 + 422 + y_shift
+            # Soft emerald halo behind giant number
+            d.text((hx, hy), hero_txt, font=f_big, fill=(92, 252, 196, al_big), stroke_width=6, stroke_fill=(10, 56, 42, al_big))
+
+            sub_txt = "ロンドン・ホルボーン駅の試験／同じ時間に通過した人数"
+            sf_sz = 25
+            while sf_sz > 18 and d.textlength(sub_txt, font=get_font(sf_sz, True)) > (card_w - 64):
+                sf_sz -= 1
+            f_sub_fit = get_font(sf_sz, True)
+            sw = int(d.textlength(sub_txt, font=f_sub_fit))
+            sx = px0 + (card_w - sw) // 2
+            sy = py0 + 592 + y_shift
+            d.text((sx, sy), sub_txt, font=f_sub_fit, fill=(232, 244, 252, al_big))
+
+            rel_txt = "※相対比較（同じエスカレーターの別週比較・TfL報告書 p.30）"
+            rf_sz = 19
+            f_rel = get_font(rf_sz, False)
+            rw = int(d.textlength(rel_txt, font=f_rel))
+            rx = px0 + (card_w - rw) // 2
+            d.text((rx, py0 + 642 + y_shift), rel_txt, font=f_rel, fill=(176, 202, 220, al_big))
+
+        # Bottom note strictly inside safe zone
+        b_txt = "出典：TfL ホルボーン駅パイロット報告書 p.30"
+        btw = int(d.textlength(b_txt, font=f_note))
+        bw = min(card_w, btw + 40)
+        d.rounded_rectangle((x0, 1362, x0 + bw, 1414), radius=12, fill=(10, 20, 32, 215), outline=EMERALD, width=2)
+        draw_text_vcenter(d, x0 + 20, 1388, b_txt, f_note, WHITE)
+
+        im.save(ov_dir / f"frame_{f:04d}.png")
+
+    ov_mov = work / "hero_chart_overlay.mov"
+    sp.run([
+        "ffmpeg", "-y", "-loglevel", "error",
+        "-framerate", str(FPS), "-i", str(ov_dir / "frame_%04d.png"),
+        "-c:v", "png", "-pix_fmt", "rgba", str(ov_mov),
+    ], check=True)
+    return ov_mov
+
+
+def composite_seg(bg_mp4: Path, bg_start: float, cg_seg: Path, hud_overlay: Path, dur: float, seg_out: Path):
+    """Blend slowly-moving blurred station bg behind dark studio void (RGB24 lighten) + overlay HUD (PNG or RGBA MOV)."""
     fc = (
         f"[0:v]trim=start={bg_start:.3f}:duration={dur:.3f},setpts=PTS-STARTPTS,format=rgb24[bg];"
         f"[1:v]setpts=PTS-STARTPTS,format=rgb24[cg];"
@@ -210,7 +353,7 @@ def composite_seg(bg_mp4: Path, bg_start: float, cg_seg: Path, hud_png: Path, du
     )
     sp.run([
         "ffmpeg", "-y", "-loglevel", "error",
-        "-i", str(bg_mp4), "-i", str(cg_seg), "-i", str(hud_png),
+        "-i", str(bg_mp4), "-i", str(cg_seg), "-i", str(hud_overlay),
         "-filter_complex", fc, "-map", "[v]", "-an",
         "-t", f"{dur:.3f}", "-r", str(FPS),
         "-c:v", "libx264", "-preset", "medium", "-crf", "17",
@@ -218,7 +361,7 @@ def composite_seg(bg_mp4: Path, bg_start: float, cg_seg: Path, hud_png: Path, du
     ], check=True)
 
 
-def seg_specs_ja_v02():
+def seg_specs_ja_v03():
     # Total: 3.80 + 7.20 + 4.75 + 4.40 + 6.55 = 26.70s (matches voice_ja_v02.wav 26.23s + 0.47s tail)
     return [
         {
@@ -229,7 +372,7 @@ def seg_specs_ja_v02():
             "dur": 3.80,
             "badge": "",
             "title": "歩く人は速い。でも、全体は？",
-            "compare_bar": False,
+            "hero_chart": False,
             "legends": [],
             "bottom_note": "※背景はイメージ／比較は模式CG",
             "accent": CYAN,
@@ -241,11 +384,11 @@ def seg_specs_ja_v02():
             "src_start": 0.00,
             "src_end": 7.20,
             "dur": 7.20,
-            "badge": "ロンドン地下鉄 ホルボーン駅実験",
-            "title": "混雑時に両側立ちで、運べる人数が約3割増",
-            "compare_bar": True,
+            "badge": "",
+            "title": "",
+            "hero_chart": True,
             "legends": [],
-            "bottom_note": "出典：TfL ホルボーン駅パイロット報告書 p.30（別週比較）",
+            "bottom_note": "",
             "accent": EMERALD,
             "bottom_accent": EMERALD,
         },
@@ -257,7 +400,7 @@ def seg_specs_ja_v02():
             "dur": 4.75,
             "badge": "長いエスカレーター（模式CG）",
             "title": "歩く人が少なく、歩行レーンが空き段だらけ",
-            "compare_bar": False,
+            "hero_chart": False,
             "legends": [(CORAL, "赤い枠：使われない空き段"), (CYAN, "歩く人は少数")],
             "bottom_note": "※背景はイメージ／比較は模式CG",
             "accent": CORAL,
@@ -271,7 +414,7 @@ def seg_specs_ja_v02():
             "dur": 4.40,
             "badge": "両側立ち（模式CG）",
             "title": "両側を埋めれば空き段が減り、多く降りられる",
-            "compare_bar": False,
+            "hero_chart": False,
             "legends": [(EMERALD, "二列が埋まり、空き段を解消")],
             "bottom_note": "出典：TfL ホルボーン駅パイロット報告書 p.30",
             "accent": EMERALD,
@@ -285,7 +428,7 @@ def seg_specs_ja_v02():
             "dur": 6.55,
             "badge": "条件による違い（模式CG）",
             "title": "どの駅でも同じ結果になるわけではありません",
-            "compare_bar": False,
+            "hero_chart": False,
             "legends": [(GOLD, "長さや混み具合で変わる"), (EMERALD, "効果が出やすいのは長く混雑した場面")],
             "bottom_note": "※背景はイメージ／比較は模式CG（TfL報告書 p.30）",
             "accent": GOLD,
@@ -297,18 +440,21 @@ def seg_specs_ja_v02():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--audio", type=Path, default=Path("out/voice_ja_v02.wav"))
-    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v02.mp4"))
+    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v03.mp4"))
     args = ap.parse_args()
 
-    work = Path("out/build_ja_v02")
+    work = Path("out/build_ja_v03")
     work.mkdir(parents=True, exist_ok=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    specs = seg_specs_ja_v02()
+    specs = seg_specs_ja_v03()
     total_dur = sum(s["dur"] for s in specs)
 
-    bg_mp4 = work / "bg_moving_blur.mp4"
-    build_moving_blurred_bg(Path("assets/escalator_bg_clean.png"), total_dur + 0.5, bg_mp4)
+    # Reuse moving blurred bg from v02 if already built!
+    v02_bg = Path("out/build_ja_v02/bg_moving_blur.mp4")
+    bg_mp4 = v02_bg if v02_bg.exists() else (work / "bg_moving_blur.mp4")
+    if not bg_mp4.exists():
+        build_moving_blurred_bg(Path("assets/escalator_bg_clean.png"), total_dur + 0.5, bg_mp4)
 
     seg_files = []
     t_acc = 0.0
@@ -316,31 +462,35 @@ def main():
 
     for i, s in enumerate(specs):
         raw_seg = work / f"{s['id']}_raw.mp4"
-        hud_png = work / f"{s['id']}_hud.png"
         fin_seg = work / f"{s['id']}.mp4"
 
         build_cg_slice(Path(s["src"]), s["src_start"], s["src_end"], s["dur"], raw_seg)
-        make_hud_overlay(
-            hud_png,
-            badge=s["badge"],
-            title=s["title"],
-            legends=s.get("legends"),
-            compare_bar=s.get("compare_bar", False),
-            bottom_note=s["bottom_note"],
-            accent=s["accent"],
-            bottom_accent=s["bottom_accent"],
-        )
-        composite_seg(bg_mp4, t_acc, raw_seg, hud_png, s["dur"], fin_seg)
+        if s.get("hero_chart"):
+            hud_ov = build_hero_chart_overlay(s["dur"], work)
+        else:
+            hud_ov = work / f"{s['id']}_hud.png"
+            make_hud_overlay(
+                hud_ov,
+                badge=s["badge"],
+                title=s["title"],
+                legends=s.get("legends"),
+                compare_bar=False,
+                bottom_note=s["bottom_note"],
+                accent=s["accent"],
+                bottom_accent=s["bottom_accent"],
+            )
+        composite_seg(bg_mp4, t_acc, raw_seg, hud_ov, s["dur"], fin_seg)
         seg_files.append(fin_seg)
 
         if i == 1:
-            sfx_events.append((t_acc + 0.05, [440.0, 587.33], 0.30, 0.12))
+            sfx_events.append((t_acc + 0.05, [440.0, 587.33], 0.28, 0.11))
+            sfx_events.append((t_acc + 4.55, [523.25, 659.25, 783.99], 0.48, 0.16))  # 「約＋30%」 hero pop chord!
         elif i == 2:
-            sfx_events.append((t_acc + 0.05, [392.0, 493.88], 0.32, 0.12))
+            sfx_events.append((t_acc + 0.05, [392.0, 493.88], 0.30, 0.11))
         elif i == 3:
-            sfx_events.append((t_acc + 0.05, [523.25, 659.25], 0.34, 0.14))
+            sfx_events.append((t_acc + 0.05, [523.25, 659.25], 0.32, 0.13))
         elif i == 4:
-            sfx_events.append((t_acc + 0.05, [440.0, 523.25, 659.25], 0.45, 0.15))
+            sfx_events.append((t_acc + 0.05, [440.0, 523.25, 659.25], 0.42, 0.14))
         t_acc += s["dur"]
 
     concat_txt = work / "concat.txt"
