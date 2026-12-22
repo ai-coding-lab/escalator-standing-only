@@ -1,10 +1,13 @@
-"""make_thumb.py — 1080x1920 Photorealistic Thumbnail Generator for `escalator-standing-only` (JA v02).
+"""make_thumb.py — 1080x1920 Photorealistic Thumbnail Generator for `escalator-standing-only` (JA v02 / EN v01).
 
 Uses the clean textless generated underground-station escalator contrast image (`assets/escalator_bg_clean.png`),
 highlighting the human queue contrast (left: sparse walking lane with empty steps vs right: both sides filled)
-with NO numbers and ONLY the punchy copy: 「歩かない方が運べる？」.
+with NO numbers and ONLY the punchy copy:
+- JA: 「歩かない方が / 運べる？」
+- EN: "Stand Still to / Move More?"
 """
 
+import argparse
 import os
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -35,9 +38,12 @@ def draw_stroked_text(d: ImageDraw.ImageDraw, pos, text, font, fill, stroke_fill
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lang", choices=["ja", "en"], default="ja")
+    args = ap.parse_args()
+
     src = Path("assets/escalator_bg_clean.png")
     base = Image.open(src).convert("RGBA")
-    # Center-crop/resize cleanly to exact 1080x1920
     bw, bh = base.size
     scale = max(W / bw, H / bh)
     nw, nh = int(round(bw * scale)), int(round(bh * scale))
@@ -56,18 +62,25 @@ def main():
 
     d = ImageDraw.Draw(base)
 
-    # Clean, high-impact copy centered in upper band: 「歩かない方が / 運べる？」
-    f_l1 = get_font(124, True)
-    f_l2 = get_font(140, True)
-    t1 = "歩かない方が"
-    t2 = "運べる？"
-    x1 = (W - int(d.textlength(t1, font=f_l1))) // 2
-    x2 = (W - int(d.textlength(t2, font=f_l2))) // 2
+    if args.lang == "en":
+        t1, t2 = "Standing Still", "Moves More?"
+        f_l1 = get_font(124, True)
+        f_l2 = get_font(132, True)
+        x1 = (W - int(d.textlength(t1, font=f_l1))) // 2
+        x2 = (W - int(d.textlength(t2, font=f_l2))) // 2
+        draw_stroked_text(d, (x1, 78), t1, f_l1, (250, 252, 255, 255), stroke_w=14)
+        draw_stroked_text(d, (x2, 224), t2, f_l2, (92, 245, 192, 255), stroke_w=15)
+        out_path = Path("out/escalator-standing-only-en_v01_thumb.png")
+    else:
+        t1, t2 = "歩かない方が", "運べる？"
+        f_l1 = get_font(124, True)
+        f_l2 = get_font(140, True)
+        x1 = (W - int(d.textlength(t1, font=f_l1))) // 2
+        x2 = (W - int(d.textlength(t2, font=f_l2))) // 2
+        draw_stroked_text(d, (x1, 78), t1, f_l1, (250, 252, 255, 255), stroke_w=14)
+        draw_stroked_text(d, (x2, 224), t2, f_l2, (92, 245, 192, 255), stroke_w=15)
+        out_path = Path("out/escalator-standing-only_v02_thumb.png")
 
-    draw_stroked_text(d, (x1, 78), t1, f_l1, (250, 252, 255, 255), stroke_w=14)
-    draw_stroked_text(d, (x2, 224), t2, f_l2, (92, 245, 192, 255), stroke_w=15)
-
-    out_path = Path("out/escalator-standing-only_v02_thumb.png")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     rgb = base.convert("RGB")
     rgb.save(out_path, format="PNG", optimize=True)

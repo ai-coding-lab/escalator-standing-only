@@ -1,0 +1,17 @@
+{
+  "episode_id": "escalator-standing-only-en",
+  "title": "Why Standing Still on a Crowded Escalator Can Move More People [London Trial] #Shorts",
+  "github_repository_url": "https://github.com/ai-coding-lab/escalator-standing-only",
+  "commit_sha": null,
+  "rulebook_version": "v1.19",
+  "duration_seconds": 25.6,
+  "youtube_video_id": null,
+  "video_filename": "escalator-standing-only-en_v01.mp4",
+  "thumbnail_filename": "escalator-standing-only-en_v01_thumb.png",
+  "description": "Walkers reach the top faster—but on a long, crowded escalator, having everyone stand on both sides can move more people overall.\nIn Transport for London's Holborn station pilot (TfL Report p.30), comparing the same escalator across different weeks during rush hour showed standing on both sides increased throughput by about 30%.\n\nOn long escalators, few commuters want to climb, leaving empty steps across the walking lane. Filling both sides removes those wasted gaps so more people exit at once.\n*Results depend on escalator length and crowd levels, so not every station gets the same outcome. The blurred station background is an illustrative image, and the side-by-side comparison is a 3D explanatory diagram.\n\n[Sources & References]\n- Transport for London (TfL) Report on Holborn Station Pilot (p.30)\n  https://foi.tfl.gov.uk/FOI-2590-1920/2590-1920-Report%20on%20Holborn%20Station%20Pilot_Redacted.pdf#page=30\n- Harrison, Kukadia, Stoneman & Dyer (2016) \"Pilot for Standing on Both Sides of Escalators\" (6th Symposium on Lift & Escalator Technologies)\n  https://liftescalatorlibrary.org/paper_indexing/papers/00000115.pdf\n\n#Escalator #LondonUnderground #TrafficFlow #Simulation #Blender #Shorts",
+  "thumbnail_frame_seconds": null,
+  "scheduled_publish_at": null,
+  "tts_model": "gemini-3.8-flash-tts",
+  "tts_voice": "Aoede",
+  "tts_audio_file": "voice_en_v01.wav"
+}

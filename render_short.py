@@ -200,18 +200,15 @@ def build_cg_slice(cg_src: Path, src_start: float, src_end: float, dur: float, o
     ], check=True)
 
 
-def build_hero_chart_overlay(dur: float, work: Path) -> Path:
-    """Render 30fps transparent RGBA overlay for Segment 2 (3.80-11.00s, v05):
-    - 3.80-6.80s (t_seg 0.00-3.00s): NO chart and NO dimming — full-brightness moving 3D escalators
-      while Aoede says 「ロンドン地下鉄ホルボーン駅の実験では、混雑時に」.
-    - 6.80-7.15s (t_seg 3.00-3.35s): Dim veil & center chart panel fade in right on 「両側立ちへ切り替えると」.
-    - 7.10-8.15s (t_seg 3.30-4.35s): Both bars grow from left baseline to 100% reference line.
-    - 8.45-9.65s (t_seg 4.65-5.85s): ONLY green bar surges one extra stage to 130%.
-    - 9.65-9.85s (t_seg 5.85-6.05s): Giant 「約＋30%」 pops right on spoken 「約3割」 (~9.8s) and holds
-      cleanly until the 11.00s cut into the empty-steps explanation.
+def build_hero_chart_overlay(dur: float, work: Path, lang: str = "ja") -> Path:
+    """Render 30fps transparent RGBA overlay for Segment 2 (JA v05 / EN v01):
+    - First ~2.5-3.0s: NO chart and NO dimming — full-brightness moving 3D escalators.
+    - Then dim veil & center chart panel fade in right as standing-on-both-sides is introduced.
+    - Both bars grow from left baseline to 100% reference line, then ONLY green bar surges to 130%.
+    - Giant 「約＋30%」 / 「~+30%」 pops right on the spoken 30% phrase and holds cleanly until the cut.
     - Strictly inside v1.19 safe zone x=[58..880], y=[296..1420].
     """
-    ov_dir = work / "hero_chart_frames"
+    ov_dir = work / f"hero_chart_frames_{lang}"
     ov_dir.mkdir(parents=True, exist_ok=True)
     n_frames = int(round(dur * FPS))
 
@@ -222,29 +219,53 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
     x0, max_x = 58, 880
     card_w = max_x - x0
 
-    f_hdr = get_font(36, True)
-    f_lbl = get_font(30, True)
-    f_tag = get_font(22, True)
+    f_hdr = get_font(34 if lang == "en" else 36, True)
+    f_lbl = get_font(28 if lang == "en" else 30, True)
+    f_tag = get_font(21 if lang == "en" else 22, True)
     f_big = get_font(126, True)
-    f_sub = get_font(28, True)
-    f_note = get_font(19, True)
+    f_sub = get_font(27 if lang == "en" else 28, True)
+    f_note = get_font(18 if lang == "en" else 19, True)
+
+    if lang == "en":
+        pill_txt = "London Underground — Holborn Trial"
+        hdr_txt = "People Passing in the Same Time"
+        lbl1_txt = "Walk Left, Stand Right"
+        base_tag = "Baseline"
+        lbl2_txt = "Stand on Both Sides"
+        hero_txt = "~+30%"
+        sub_txt = "Holborn Station Trial, London"
+        b_txt = "Source: TfL Holborn Station Pilot Report p.30 (Relative)"
+        t_panel0, t_panel1 = 2.45, 2.80
+        t_base0, t_base1 = 2.75, 3.80
+        t_surge0, t_surge1 = 4.25, 5.65
+        t_pop0, t_pop1 = 5.65, 5.90
+    else:
+        pill_txt = "ロンドン地下鉄 ホルボーン駅実験"
+        hdr_txt = "同じ時間に通過した人数"
+        lbl1_txt = "片側を空ける"
+        base_tag = "基準"
+        lbl2_txt = "両側に立つ"
+        hero_txt = "約＋30%"
+        sub_txt = "ロンドン・ホルボーン駅の試験"
+        b_txt = "出典：TfL ホルボーン駅パイロット報告書 p.30（相対比較）"
+        t_panel0, t_panel1 = 3.00, 3.35
+        t_base0, t_base1 = 3.30, 4.35
+        t_surge0, t_surge1 = 4.65, 5.85
+        t_pop0, t_pop1 = 5.85, 6.05
 
     for f in range(n_frames):
         t = f / FPS
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
 
-        # Chart reveal envelope: 0.0 until t_seg=3.00s (t_abs=6.80s), fades in cleanly and stays solid until 11.00s cut
-        p_panel = smoothstep(3.00, 3.35, t)
+        p_panel = smoothstep(t_panel0, t_panel1, t)
 
         if p_panel > 0.01:
             d.rectangle((0, 0, W, H), fill=(6, 12, 22, int(148 * p_panel)))
 
-        # Top minimal pill (always visible during segment so station context is clear while escalators run)
-        draw_pill(d, x0, 296, "ロンドン地下鉄 ホルボーン駅実験", EMERALD, (10, 24, 36, 225), EMERALD, size=20)
+        draw_pill(d, x0, 296, pill_txt, EMERALD, (10, 24, 36, 225), EMERALD, size=19 if lang == "en" else 20)
 
         if p_panel > 0.01:
-            # Main centered glass panel strictly inside safe zone y=[418..1246]
             px0, py0, px1, py1 = x0, 418, max_x, 1246
             d.rounded_rectangle(
                 (px0, py0, px1, py1),
@@ -260,36 +281,30 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
             bar_h = 66
             al_p = int(255 * p_panel)
 
-            # Header ABOVE the bars
-            hdr_txt = "同じ時間に通過した人数"
             d.rounded_rectangle((bx0, py0 + 36, bx0 + 8, py0 + 82), radius=4, fill=(124, 230, 206, al_p))
             draw_text_vcenter(d, bx0 + 22, py0 + 59, hdr_txt, f_hdr, (242, 247, 251, al_p))
             d.line([(bx0, py0 + 102), (px1 - 44, py0 + 102)], fill=(120, 180, 210, int(85 * p_panel)), width=2)
 
-            # v05 timing:
-            # - Equal growth: t_seg 3.30..4.35s (t_abs 7.10..8.15s)
-            # - Green surge : t_seg 4.65..5.85s (t_abs 8.45..9.65s)
-            # - +30% pop    : t_seg 5.85..6.05s (t_abs 9.65..9.85s -> locked to spoken 「約3割」 ~9.8s!)
-            p_base = smoothstep(3.30, 4.35, t)
-            p_surge = smoothstep(4.65, 5.85, t)
-            p_pop = smoothstep(5.85, 6.05, t)
+            p_base = smoothstep(t_base0, t_base1, t)
+            p_surge = smoothstep(t_surge0, t_surge1, t)
+            p_pop = smoothstep(t_pop0, t_pop1, t)
 
-            # Bar 1: 「片側を空ける」(Coral)
+            # Bar 1 (Coral)
             y_lbl1 = py0 + 126
             y_bar1 = py0 + 174
-            d.text((bx0, y_lbl1), "片側を空ける", font=f_lbl, fill=(255, 158, 145, al_p))
+            d.text((bx0, y_lbl1), lbl1_txt, font=f_lbl, fill=(255, 158, 145, al_p))
             d.rounded_rectangle((bx0, y_bar1, bx0 + base_w + extra_w, y_bar1 + bar_h), radius=14, fill=(22, 34, 50, int(185 * p_panel)))
             if p_base > 0.01:
                 w1 = max(16, int(round(base_w * p_base)))
                 d.rounded_rectangle((bx0, y_bar1, bx0 + w1, y_bar1 + bar_h), radius=14, fill=(255, 104, 96, int(245 * p_panel)))
             if p_base > 0.85:
                 al = int(235 * min(1.0, (p_base - 0.85) / 0.15))
-                draw_text_vcenter(d, bx0 + 20, y_bar1 + bar_h / 2.0, "基準", f_tag, (255, 245, 242, al))
+                draw_text_vcenter(d, bx0 + 20, y_bar1 + bar_h / 2.0, base_tag, f_tag, (255, 245, 242, al))
 
-            # Bar 2: 「両側に立つ」(Emerald)
+            # Bar 2 (Emerald)
             y_lbl2 = py0 + 276
             y_bar2 = py0 + 324
-            d.text((bx0, y_lbl2), "両側に立つ", font=f_lbl, fill=(108, 248, 198, al_p))
+            d.text((bx0, y_lbl2), lbl2_txt, font=f_lbl, fill=(108, 248, 198, al_p))
             d.rounded_rectangle((bx0, y_bar2, bx0 + base_w + extra_w, y_bar2 + bar_h), radius=14, fill=(22, 34, 50, int(185 * p_panel)))
             if p_base > 0.01:
                 w2_base = max(16, int(round(base_w * p_base)))
@@ -306,14 +321,14 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
                         width=3,
                     )
 
-            # Crisp vertical dashed reference line at 100% baseline
+            # Vertical dashed reference line at 100% baseline
             if p_base > 0.70:
                 line_x = bx0 + base_w
                 la = int(200 * min(1.0, (p_base - 0.70) / 0.30))
                 for dy in range(y_bar1 - 10, y_bar2 + bar_h + 14, 18):
                     d.line([(line_x, dy), (line_x, min(y_bar2 + bar_h + 14, dy + 10))], fill=(210, 232, 245, la), width=3)
 
-            # Giant 「約＋30%」 pops right on 「約3割」 (~9.8s) and stays until 11.00s cut
+            # Giant +30% callout + single clean sub-label
             if p_pop > 0.02:
                 al_big = int(255 * p_pop)
                 y_shift = int(round(18 * (1.0 - p_pop)))
@@ -321,20 +336,17 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
                 div_y = py0 + 436
                 d.line([(bx0, div_y), (px1 - 44, div_y)], fill=(78, 232, 178, int(115 * p_pop)), width=2)
 
-                hero_txt = "約＋30%"
                 hw = int(d.textlength(hero_txt, font=f_big))
                 hx = px0 + (card_w - hw) // 2
                 hy = py0 + 474 + y_shift
                 d.text((hx, hy), hero_txt, font=f_big, fill=(92, 252, 196, al_big), stroke_width=6, stroke_fill=(10, 56, 42, al_big))
 
-                sub_txt = "ロンドン・ホルボーン駅の試験"
                 sw = int(d.textlength(sub_txt, font=f_sub))
                 sx = px0 + (card_w - sw) // 2
                 sy = py0 + 654 + y_shift
                 d.text((sx, sy), sub_txt, font=f_sub, fill=(232, 244, 252, al_big))
 
         # Bottom source note strictly inside safe zone
-        b_txt = "出典：TfL ホルボーン駅パイロット報告書 p.30（相対比較）"
         btw = int(d.textlength(b_txt, font=f_note))
         bw = min(card_w, btw + 40)
         d.rounded_rectangle((x0, 1362, x0 + bw, 1414), radius=12, fill=(10, 20, 32, 215), outline=EMERALD, width=2)
@@ -342,7 +354,7 @@ def build_hero_chart_overlay(dur: float, work: Path) -> Path:
 
         im.save(ov_dir / f"frame_{f:04d}.png")
 
-    ov_mov = work / "hero_chart_overlay.mov"
+    ov_mov = work / f"hero_chart_overlay_{lang}.mov"
     sp.run([
         "ffmpeg", "-y", "-loglevel", "error",
         "-framerate", str(FPS), "-i", str(ov_dir / "frame_%04d.png"),
@@ -445,20 +457,101 @@ def seg_specs_ja_v03():
     ]
 
 
+def seg_specs_en_v01():
+    # Total: 3.95 + 7.50 + 4.95 + 3.90 + 5.30 = 25.60s (matches voice_en_v01.wav 25.13s + 0.47s tail)
+    return [
+        {
+            "id": "01_exit_hook",
+            "src": "out/shot0_exit_hook.mp4",
+            "src_start": 0.00,
+            "src_end": 3.80,
+            "dur": 3.95,
+            "badge": "",
+            "title": "Walkers Are Faster. What About Total Flow?",
+            "hero_chart": False,
+            "legends": [],
+            "bottom_note": "*Background is illustrative; comparison is 3D diagram",
+            "accent": CYAN,
+            "bottom_accent": TEAL,
+        },
+        {
+            "id": "02_holborn_30pct",
+            "src": "out/shot1_long_escalator.mp4",
+            "src_start": 0.00,
+            "src_end": 7.50,
+            "dur": 7.50,
+            "badge": "",
+            "title": "",
+            "hero_chart": True,
+            "legends": [],
+            "bottom_note": "",
+            "accent": EMERALD,
+            "bottom_accent": EMERALD,
+        },
+        {
+            "id": "03_empty_steps",
+            "src": "out/shot1_long_escalator.mp4",
+            "src_start": 12.35,
+            "src_end": 17.10,
+            "dur": 4.95,
+            "badge": "Long Escalator (3D Diagram)",
+            "title": "Few Walkers Leave Empty Steps on One Side",
+            "hero_chart": False,
+            "legends": [(CORAL, "Red highlight: unused steps"), (CYAN, "Few walkers")],
+            "bottom_note": "*Background is illustrative; comparison is 3D diagram",
+            "accent": CORAL,
+            "bottom_accent": CORAL,
+        },
+        {
+            "id": "04_both_stand_gain",
+            "src": "out/shot1_long_escalator.mp4",
+            "src_start": 17.20,
+            "src_end": 21.60,
+            "dur": 3.90,
+            "badge": "Stand on Both Sides (3D Diagram)",
+            "title": "Filling Both Sides Lets More Exit at Once",
+            "hero_chart": False,
+            "legends": [(EMERALD, "Both lanes packed: empty gaps eliminated")],
+            "bottom_note": "Source: TfL Holborn Station Pilot Report p.30",
+            "accent": EMERALD,
+            "bottom_accent": EMERALD,
+        },
+        {
+            "id": "05_conditions_end",
+            "src": "out/shot2_short_escalator.mp4",
+            "src_start": 0.00,
+            "src_end": 6.55,
+            "dur": 5.30,
+            "badge": "Conditions Vary (3D Diagram)",
+            "title": "Not Every Station Gets the Same Result",
+            "hero_chart": False,
+            "legends": [(GOLD, "Length & crowds vary"), (EMERALD, "Best when long & busy")],
+            "bottom_note": "*Background is illustrative; 3D diagram (TfL p.30)",
+            "accent": GOLD,
+            "bottom_accent": GOLD,
+        },
+    ]
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--audio", type=Path, default=Path("out/voice_ja_v02.wav"))
-    ap.add_argument("--out", type=Path, default=Path("out/escalator-standing-only_v05.mp4"))
+    ap.add_argument("--lang", choices=["ja", "en"], default="ja")
+    ap.add_argument("--audio", type=Path, default=None)
+    ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
-    work = Path("out/build_ja_v05")
+    if args.audio is None:
+        args.audio = Path("out/voice_en_v01.wav" if args.lang == "en" else "out/voice_ja_v02.wav")
+    if args.out is None:
+        args.out = Path("out/escalator-standing-only-en_v01.mp4" if args.lang == "en" else "out/escalator-standing-only_v05.mp4")
+
+    work = Path("out/build_en_v01" if args.lang == "en" else "out/build_ja_v05")
     work.mkdir(parents=True, exist_ok=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
 
-    specs = seg_specs_ja_v03()
+    specs = seg_specs_en_v01() if args.lang == "en" else seg_specs_ja_v03()
     total_dur = sum(s["dur"] for s in specs)
 
-    # Reuse moving blurred bg from v02 if already built!
     v02_bg = Path("out/build_ja_v02/bg_moving_blur.mp4")
     bg_mp4 = v02_bg if v02_bg.exists() else (work / "bg_moving_blur.mp4")
     if not bg_mp4.exists():
@@ -474,7 +567,7 @@ def main():
 
         build_cg_slice(Path(s["src"]), s["src_start"], s["src_end"], s["dur"], raw_seg)
         if s.get("hero_chart"):
-            hud_ov = build_hero_chart_overlay(s["dur"], work)
+            hud_ov = build_hero_chart_overlay(s["dur"], work, lang=args.lang)
         else:
             hud_ov = work / f"{s['id']}_hud.png"
             make_hud_overlay(
@@ -492,7 +585,8 @@ def main():
 
         if i == 1:
             sfx_events.append((t_acc + 0.05, [440.0, 587.33], 0.28, 0.11))
-            sfx_events.append((t_acc + 5.95, [523.25, 659.25, 783.99], 0.48, 0.16))  # 「約＋30%」 hero pop chord synced to 9.75s!
+            chime_off = 5.75 if args.lang == "en" else 5.95
+            sfx_events.append((t_acc + chime_off, [523.25, 659.25, 783.99], 0.48, 0.16))
         elif i == 2:
             sfx_events.append((t_acc + 0.05, [392.0, 493.88], 0.30, 0.11))
         elif i == 3:
